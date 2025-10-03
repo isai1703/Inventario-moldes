@@ -1,0 +1,542 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Sistema de Inventario - Moldes</title>
+  <script crossorigin src="https://unpkg.com/react@18/umd/react.production.min.js"></script>
+  <script crossorigin src="https://unpkg.com/react-dom@18/umd/react-dom.production.min.js"></script>
+  <script src="https://unpkg.com/@babel/standalone/babel.min.js"></script>
+  <script src="https://cdn.tailwindcss.com"></script>
+</head>
+<body>
+  <div id="root"></div>
+  
+  <script type="text/babel">
+    const { useState } = React;
+
+    const App = () => {
+      const [tab, setTab] = useState('moldes');
+      const [moldes, setMoldes] = useState([]);
+      const [herramientas, setHerramientas] = useState([]);
+      const [insumos, setInsumos] = useState([]);
+      const [mantenimientos, setMantenimientos] = useState([]);
+      const [modal, setModal] = useState(false);
+      const [editing, setEditing] = useState(null);
+      const [search, setSearch] = useState('');
+
+      const getData = () => {
+        const all = { moldes, herramientas, insumos, mantenimientos };
+        return all[tab] || [];
+      };
+
+      const setData = (newData) => {
+        const setters = { moldes: setMoldes, herramientas: setHerramientas, insumos: setInsumos, mantenimientos: setMantenimientos };
+        setters[tab](newData);
+      };
+
+      const handleSave = (item) => {
+        const data = getData();
+        if (editing) {
+          setData(data.map(d => d.id === item.id ? item : d));
+        } else {
+          setData([...data, { ...item, id: Date.now() }]);
+        }
+        setModal(false);
+        setEditing(null);
+      };
+
+      const handleDelete = (id) => {
+        if (confirm('¿Eliminar?')) {
+          setData(getData().filter(d => d.id !== id));
+        }
+      };
+
+      const filtered = getData().filter(item =>
+        JSON.stringify(item).toLowerCase().includes(search.toLowerCase())
+      );
+
+      const exportData = () => {
+        const data = { moldes, herramientas, insumos, mantenimientos };
+        const blob = new Blob([JSON.stringify(data, null, 2)], { type: 'application/json' });
+        const a = document.createElement('a');
+        a.href = URL.createObjectURL(blob);
+        a.download = `inventario_${new Date().toISOString().split('T')[0]}.json`;
+        a.click();
+      };
+
+      const importData = (e) => {
+        const file = e.target.files[0];
+        if (!file) return;
+        const reader = new FileReader();
+        reader.onload = (ev) => {
+          try {
+            const data = JSON.parse(ev.target.result);
+            if (data.moldes) setMoldes(data.moldes);
+            if (data.herramientas) setHerramientas(data.herramientas);
+            if (data.insumos) setInsumos(data.insumos);
+            if (data.mantenimientos) setMantenimientos(data.mantenimientos);
+            alert('Importado correctamente');
+          } catch {
+            alert('Error al importar');
+          }
+        };
+        reader.readAsText(file);
+      };
+
+      const printMant = (mant) => {
+        const molde = moldes.find(m => m.id === mant.moldeId);
+        const w = window.open('', '_blank');
+        w.document.write(`
+          <html>
+            <head><title>Reporte</title>
+            <style>
+              body{font-family:Arial;padding:30px;max-width:800px;margin:0 auto}
+              h1{color:#1a56db;border-bottom:3px solid #1a56db;padding-bottom:10px}
+              .row{margin:15px 0}
+              .label{font-weight:bold;display:inline-block;width:200px}
+              .sig{margin-top:80px;border-top:2px solid;width:350px;text-align:center;padding-top:8px}
+            </style></head>
+            <body>
+              <h1>REPORTE DE MANTENIMIENTO</h1>
+              <div class="row"><span class="label">Tipo:</span> ${mant.tipo.toUpperCase()}</div>
+              <div class="row"><span class="label">Fecha:</span> ${mant.fecha}</div>
+              <div class="row"><span class="label">Molde:</span> ${molde ? molde.codigo + ' - ' + molde.nombre : 'N/A'}</div>
+              <div class="row"><span class="label">Técnico:</span> ${mant.tecnico}</div>
+              <div class="row"><span class="label">Descripción:</span> ${mant.descripcion}</div>
+              ${mant.observaciones ? `<div class="row"><span class="label">Obs:</span> ${mant.observaciones}</div>` : ''}
+              <div class="sig"><strong>Firma del Técnico</strong><p>${mant.tecnico}</p></div>
+            </body>
+          </html>
+        `);
+        w.document.close();
+        setTimeout(() => w.print(), 200);
+      };
+
+      const FormMolde = ({ onSubmit, init }) => {
+        const [f, setF] = useState(init || {
+          codigo: '', nombre: '', cliente: '', cavidades: '', material: '',
+          tipoExpulsor: '', tipoColada: '', conexionesRefrigerante: '',
+          conexionesAire: '', circuitoAire: '', circuitoRefrigerante: '',
+          muelasRosca: false, estado: 'operativo', observaciones: ''
+        });
+
+        return (
+          <div className="space-y-4">
+            <div className="grid grid-cols-2 gap-3">
+              <div>
+                <label className="block text-sm mb-1">Código*</label>
+                <input type="text" className="w-full px-3 py-2 border rounded" value={f.codigo} onChange={e => setF({...f, codigo: e.target.value})} />
+              </div>
+              <div>
+                <label className="block text-sm mb-1">Nombre*</label>
+                <input type="text" className="w-full px-3 py-2 border rounded" value={f.nombre} onChange={e => setF({...f, nombre: e.target.value})} />
+              </div>
+              <div>
+                <label className="block text-sm mb-1">Cliente</label>
+                <input type="text" className="w-full px-3 py-2 border rounded" value={f.cliente} onChange={e => setF({...f, cliente: e.target.value})} />
+              </div>
+              <div>
+                <label className="block text-sm mb-1">Cavidades</label>
+                <input type="number" className="w-full px-3 py-2 border rounded" value={f.cavidades} onChange={e => setF({...f, cavidades: e.target.value})} />
+              </div>
+              <div>
+                <label className="block text-sm mb-1">Material</label>
+                <input type="text" className="w-full px-3 py-2 border rounded" value={f.material} onChange={e => setF({...f, material: e.target.value})} />
+              </div>
+              <div>
+                <label className="block text-sm mb-1">Tipo Expulsor</label>
+                <select className="w-full px-3 py-2 border rounded" value={f.tipoExpulsor} onChange={e => setF({...f, tipoExpulsor: e.target.value})}>
+                  <option value="">Seleccionar</option>
+                  <option value="pines">Pines</option>
+                  <option value="placas">Placas</option>
+                  <option value="valvula">Válvula</option>
+                </select>
+              </div>
+              <div>
+                <label className="block text-sm mb-1">Tipo Colada</label>
+                <select className="w-full px-3 py-2 border rounded" value={f.tipoColada} onChange={e => setF({...f, tipoColada: e.target.value})}>
+                  <option value="">Seleccionar</option>
+                  <option value="fria">Fría</option>
+                  <option value="caliente">Caliente</option>
+                </select>
+              </div>
+              <div>
+                <label className="block text-sm mb-1">Conex. Refrigerante</label>
+                <input type="number" className="w-full px-3 py-2 border rounded" value={f.conexionesRefrigerante} onChange={e => setF({...f, conexionesRefrigerante: e.target.value})} />
+              </div>
+              <div>
+                <label className="block text-sm mb-1">Conex. Aire</label>
+                <input type="number" className="w-full px-3 py-2 border rounded" value={f.conexionesAire} onChange={e => setF({...f, conexionesAire: e.target.value})} />
+              </div>
+              <div>
+                <label className="block text-sm mb-1">Circuito Aire</label>
+                <input type="text" className="w-full px-3 py-2 border rounded" value={f.circuitoAire} onChange={e => setF({...f, circuitoAire: e.target.value})} />
+              </div>
+              <div>
+                <label className="block text-sm mb-1">Circuito Refrigerante</label>
+                <input type="text" className="w-full px-3 py-2 border rounded" value={f.circuitoRefrigerante} onChange={e => setF({...f, circuitoRefrigerante: e.target.value})} />
+              </div>
+              <div>
+                <label className="block text-sm mb-1">Estado</label>
+                <select className="w-full px-3 py-2 border rounded" value={f.estado} onChange={e => setF({...f, estado: e.target.value})}>
+                  <option value="operativo">Operativo</option>
+                  <option value="mantenimiento">Mantenimiento</option>
+                  <option value="reparacion">Reparación</option>
+                </select>
+              </div>
+            </div>
+            <label className="flex items-center gap-2">
+              <input type="checkbox" checked={f.muelasRosca} onChange={e => setF({...f, muelasRosca: e.target.checked})} />
+              <span className="text-sm">Muelas generadoras de rosca</span>
+            </label>
+            <div>
+              <label className="block text-sm mb-1">Observaciones</label>
+              <textarea className="w-full px-3 py-2 border rounded" rows="2" value={f.observaciones} onChange={e => setF({...f, observaciones: e.target.value})} />
+            </div>
+            <div className="flex justify-end gap-2">
+              <button type="button" onClick={() => setModal(false)} className="px-4 py-2 border rounded hover:bg-gray-100">Cancelar</button>
+              <button type="button" onClick={() => {
+                if (!f.codigo || !f.nombre) return alert('Completa campos requeridos');
+                onSubmit(f);
+              }} className="px-4 py-2 bg-blue-600 text-white rounded hover:bg-blue-700">Guardar</button>
+            </div>
+          </div>
+        );
+      };
+
+      const FormHerramienta = ({ onSubmit, init }) => {
+        const [f, setF] = useState(init || {
+          codigo: '', nombre: '', tipo: '', cantidad: '', ubicacion: '', estado: 'disponible'
+        });
+
+        return (
+          <div className="space-y-4">
+            <div className="grid grid-cols-2 gap-3">
+              <div>
+                <label className="block text-sm mb-1">Código*</label>
+                <input type="text" className="w-full px-3 py-2 border rounded" value={f.codigo} onChange={e => setF({...f, codigo: e.target.value})} />
+              </div>
+              <div>
+                <label className="block text-sm mb-1">Nombre*</label>
+                <input type="text" className="w-full px-3 py-2 border rounded" value={f.nombre} onChange={e => setF({...f, nombre: e.target.value})} />
+              </div>
+              <div>
+                <label className="block text-sm mb-1">Tipo</label>
+                <input type="text" className="w-full px-3 py-2 border rounded" value={f.tipo} onChange={e => setF({...f, tipo: e.target.value})} />
+              </div>
+              <div>
+                <label className="block text-sm mb-1">Cantidad</label>
+                <input type="number" className="w-full px-3 py-2 border rounded" value={f.cantidad} onChange={e => setF({...f, cantidad: e.target.value})} />
+              </div>
+              <div>
+                <label className="block text-sm mb-1">Ubicación</label>
+                <input type="text" className="w-full px-3 py-2 border rounded" value={f.ubicacion} onChange={e => setF({...f, ubicacion: e.target.value})} />
+              </div>
+              <div>
+                <label className="block text-sm mb-1">Estado</label>
+                <select className="w-full px-3 py-2 border rounded" value={f.estado} onChange={e => setF({...f, estado: e.target.value})}>
+                  <option value="disponible">Disponible</option>
+                  <option value="en_uso">En Uso</option>
+                  <option value="mantenimiento">Mantenimiento</option>
+                </select>
+              </div>
+            </div>
+            <div className="flex justify-end gap-2">
+              <button type="button" onClick={() => setModal(false)} className="px-4 py-2 border rounded hover:bg-gray-100">Cancelar</button>
+              <button type="button" onClick={() => {
+                if (!f.codigo || !f.nombre) return alert('Completa campos requeridos');
+                onSubmit(f);
+              }} className="px-4 py-2 bg-blue-600 text-white rounded hover:bg-blue-700">Guardar</button>
+            </div>
+          </div>
+        );
+      };
+
+      const FormInsumo = ({ onSubmit, init }) => {
+        const [f, setF] = useState(init || {
+          codigo: '', nombre: '', categoria: '', cantidad: '', unidad: '', stockMinimo: '', proveedor: ''
+        });
+
+        return (
+          <div className="space-y-4">
+            <div className="grid grid-cols-2 gap-3">
+              <div>
+                <label className="block text-sm mb-1">Código*</label>
+                <input type="text" className="w-full px-3 py-2 border rounded" value={f.codigo} onChange={e => setF({...f, codigo: e.target.value})} />
+              </div>
+              <div>
+                <label className="block text-sm mb-1">Nombre*</label>
+                <input type="text" className="w-full px-3 py-2 border rounded" value={f.nombre} onChange={e => setF({...f, nombre: e.target.value})} />
+              </div>
+              <div>
+                <label className="block text-sm mb-1">Categoría</label>
+                <input type="text" className="w-full px-3 py-2 border rounded" value={f.categoria} onChange={e => setF({...f, categoria: e.target.value})} />
+              </div>
+              <div>
+                <label className="block text-sm mb-1">Cantidad</label>
+                <input type="number" className="w-full px-3 py-2 border rounded" value={f.cantidad} onChange={e => setF({...f, cantidad: e.target.value})} />
+              </div>
+              <div>
+                <label className="block text-sm mb-1">Unidad</label>
+                <input type="text" placeholder="pz, kg, lt" className="w-full px-3 py-2 border rounded" value={f.unidad} onChange={e => setF({...f, unidad: e.target.value})} />
+              </div>
+              <div>
+                <label className="block text-sm mb-1">Stock Mínimo</label>
+                <input type="number" className="w-full px-3 py-2 border rounded" value={f.stockMinimo} onChange={e => setF({...f, stockMinimo: e.target.value})} />
+              </div>
+              <div className="col-span-2">
+                <label className="block text-sm mb-1">Proveedor</label>
+                <input type="text" className="w-full px-3 py-2 border rounded" value={f.proveedor} onChange={e => setF({...f, proveedor: e.target.value})} />
+              </div>
+            </div>
+            <div className="flex justify-end gap-2">
+              <button type="button" onClick={() => setModal(false)} className="px-4 py-2 border rounded hover:bg-gray-100">Cancelar</button>
+              <button type="button" onClick={() => {
+                if (!f.codigo || !f.nombre) return alert('Completa campos requeridos');
+                onSubmit(f);
+              }} className="px-4 py-2 bg-blue-600 text-white rounded hover:bg-blue-700">Guardar</button>
+            </div>
+          </div>
+        );
+      };
+
+      const FormMantenimiento = ({ onSubmit, init }) => {
+        const [f, setF] = useState(init || {
+          moldeId: '', tipo: 'preventivo', fecha: new Date().toISOString().split('T')[0],
+          tecnico: '', descripcion: '', observaciones: '', proximoMantenimiento: ''
+        });
+
+        return (
+          <div className="space-y-4">
+            <div className="grid grid-cols-2 gap-3">
+              <div>
+                <label className="block text-sm mb-1">Molde*</label>
+                <select className="w-full px-3 py-2 border rounded" value={f.moldeId} onChange={e => setF({...f, moldeId: e.target.value})}>
+                  <option value="">Seleccionar</option>
+                  {moldes.map(m => (
+                    <option key={m.id} value={m.id}>{m.codigo} - {m.nombre}</option>
+                  ))}
+                </select>
+              </div>
+              <div>
+                <label className="block text-sm mb-1">Tipo*</label>
+                <select className="w-full px-3 py-2 border rounded" value={f.tipo} onChange={e => setF({...f, tipo: e.target.value})}>
+                  <option value="preventivo">Preventivo</option>
+                  <option value="correctivo">Correctivo</option>
+                  <option value="pulido">Pulido</option>
+                </select>
+              </div>
+              <div>
+                <label className="block text-sm mb-1">Fecha*</label>
+                <input type="date" className="w-full px-3 py-2 border rounded" value={f.fecha} onChange={e => setF({...f, fecha: e.target.value})} />
+              </div>
+              <div>
+                <label className="block text-sm mb-1">Técnico*</label>
+                <input type="text" className="w-full px-3 py-2 border rounded" value={f.tecnico} onChange={e => setF({...f, tecnico: e.target.value})} />
+              </div>
+              <div className="col-span-2">
+                <label className="block text-sm mb-1">Descripción*</label>
+                <textarea className="w-full px-3 py-2 border rounded" rows="3" value={f.descripcion} onChange={e => setF({...f, descripcion: e.target.value})} />
+              </div>
+              <div className="col-span-2">
+                <label className="block text-sm mb-1">Observaciones</label>
+                <textarea className="w-full px-3 py-2 border rounded" rows="2" value={f.observaciones} onChange={e => setF({...f, observaciones: e.target.value})} />
+              </div>
+              <div>
+                <label className="block text-sm mb-1">Próximo Mantenimiento</label>
+                <input type="date" className="w-full px-3 py-2 border rounded" value={f.proximoMantenimiento} onChange={e => setF({...f, proximoMantenimiento: e.target.value})} />
+              </div>
+            </div>
+            <div className="flex justify-end gap-2">
+              <button type="button" onClick={() => setModal(false)} className="px-4 py-2 border rounded hover:bg-gray-100">Cancelar</button>
+              <button type="button" onClick={() => {
+                if (!f.moldeId || !f.tecnico || !f.descripcion) return alert('Completa campos requeridos');
+                onSubmit(f);
+              }} className="px-4 py-2 bg-blue-600 text-white rounded hover:bg-blue-700">Guardar</button>
+            </div>
+          </div>
+        );
+      };
+
+      return (
+        <div className="min-h-screen bg-gray-50">
+          <div className="bg-gradient-to-r from-blue-600 to-blue-700 text-white p-6">
+            <h1 className="text-2xl font-bold">Sistema de Inventario</h1>
+            <p className="text-sm text-blue-100">Taller de Moldes de Inyección</p>
+          </div>
+
+          <div className="max-w-7xl mx-auto p-4">
+            <div className="bg-white rounded-lg shadow-lg">
+              <div className="flex border-b overflow-x-auto">
+                {['moldes', 'herramientas', 'insumos', 'mantenimientos'].map(t => (
+                  <button
+                    key={t}
+                    onClick={() => setTab(t)}
+                    className={`px-6 py-3 font-medium whitespace-nowrap ${tab === t ? 'bg-blue-50 text-blue-600 border-b-2 border-blue-600' : 'text-gray-600'}`}
+                  >
+                    {t.charAt(0).toUpperCase() + t.slice(1)}
+                  </button>
+                ))}
+              </div>
+
+              <div className="p-4">
+                <div className="flex flex-col sm:flex-row gap-3 mb-4">
+                  <input
+                    type="text"
+                    placeholder="Buscar..."
+                    className="flex-1 px-4 py-2 border rounded-lg"
+                    value={search}
+                    onChange={e => setSearch(e.target.value)}
+                  />
+                  <div className="flex gap-2">
+                    <button onClick={() => { setEditing(null); setModal(true); }} className="px-4 py-2 bg-blue-600 text-white rounded-lg hover:bg-blue-700 whitespace-nowrap">
+                      + Nuevo
+                    </button>
+                    <button onClick={exportData} className="px-4 py-2 bg-green-600 text-white rounded-lg whitespace-nowrap">
+                      Exportar
+                    </button>
+                    <label className="px-4 py-2 bg-purple-600 text-white rounded-lg cursor-pointer whitespace-nowrap">
+                      Importar
+                      <input type="file" accept=".json" onChange={importData} className="hidden" />
+                    </label>
+                  </div>
+                </div>
+
+                <div className="overflow-x-auto">
+                  <table className="w-full">
+                    <thead className="bg-gray-50">
+                      <tr>
+                        {tab === 'moldes' && (
+                          <>
+                            <th className="px-4 py-3 text-left text-sm font-semibold">Código</th>
+                            <th className="px-4 py-3 text-left text-sm font-semibold">Nombre</th>
+                            <th className="px-4 py-3 text-left text-sm font-semibold">Cliente</th>
+                            <th className="px-4 py-3 text-left text-sm font-semibold">Estado</th>
+                          </>
+                        )}
+                        {tab === 'herramientas' && (
+                          <>
+                            <th className="px-4 py-3 text-left text-sm font-semibold">Código</th>
+                            <th className="px-4 py-3 text-left text-sm font-semibold">Nombre</th>
+                            <th className="px-4 py-3 text-left text-sm font-semibold">Cantidad</th>
+                            <th className="px-4 py-3 text-left text-sm font-semibold">Estado</th>
+                          </>
+                        )}
+                        {tab === 'insumos' && (
+                          <>
+                            <th className="px-4 py-3 text-left text-sm font-semibold">Código</th>
+                            <th className="px-4 py-3 text-left text-sm font-semibold">Nombre</th>
+                            <th className="px-4 py-3 text-left text-sm font-semibold">Cantidad</th>
+                            <th className="px-4 py-3 text-left text-sm font-semibold">Stock Min</th>
+                          </>
+                        )}
+                        {tab === 'mantenimientos' && (
+                          <>
+                            <th className="px-4 py-3 text-left text-sm font-semibold">Molde</th>
+                            <th className="px-4 py-3 text-left text-sm font-semibold">Tipo</th>
+                            <th className="px-4 py-3 text-left text-sm font-semibold">Fecha</th>
+                            <th className="px-4 py-3 text-left text-sm font-semibold">Técnico</th>
+                          </>
+                        )}
+                        <th className="px-4 py-3 text-right text-sm font-semibold">Acciones</th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {filtered.map(item => (
+                        <tr key={item.id} className="border-t hover:bg-gray-50">
+                          {tab === 'moldes' && (
+                            <>
+                              <td className="px-4 py-3 text-sm">{item.codigo}</td>
+                              <td className="px-4 py-3 text-sm">{item.nombre}</td>
+                              <td className="px-4 py-3 text-sm">{item.cliente || '-'}</td>
+                              <td className="px-4 py-3">
+                                <span className="px-2 py-1 rounded-full text-xs bg-green-100 text-green-800">
+                                  {item.estado}
+                                </span>
+                              </td>
+                            </>
+                          )}
+                          {tab === 'herramientas' && (
+                            <>
+                              <td className="px-4 py-3 text-sm">{item.codigo}</td>
+                              <td className="px-4 py-3 text-sm">{item.nombre}</td>
+                              <td className="px-4 py-3 text-sm">{item.cantidad || '-'}</td>
+                              <td className="px-4 py-3">
+                                <span className="px-2 py-1 rounded-full text-xs bg-green-100 text-green-800">
+                                  {item.estado}
+                                </span>
+                              </td>
+                            </>
+                          )}
+                          {tab === 'insumos' && (
+                            <>
+                              <td className="px-4 py-3 text-sm">{item.codigo}</td>
+                              <td className="px-4 py-3 text-sm">{item.nombre}</td>
+                              <td className="px-4 py-3 text-sm">{item.cantidad ? `${item.cantidad} ${item.unidad || ''}` : '-'}</td>
+                              <td className="px-4 py-3 text-sm">{item.stockMinimo || '-'}</td>
+                            </>
+                          )}
+                          {tab === 'mantenimientos' && (
+                            <>
+                              <td className="px-4 py-3 text-sm">{moldes.find(m => m.id === item.moldeId)?.codigo || 'N/A'}</td>
+                              <td className="px-4 py-3">
+                                <span className="px-2 py-1 rounded-full text-xs bg-blue-100 text-blue-800">
+                                  {item.tipo}
+                                </span>
+                              </td>
+                              <td className="px-4 py-3 text-sm">{item.fecha}</td>
+                              <td className="px-4 py-3 text-sm">{item.tecnico}</td>
+                            </>
+                          )}
+                          <td className="px-4 py-3 text-right">
+                            <div className="flex justify-end gap-2">
+                              {tab === 'mantenimientos' && (
+                                <button onClick={() => printMant(item)} className="text-green-600 hover:text-green-800">
+                                  🖨️
+                                </button>
+                              )}
+                              <button onClick={() => { setEditing(item); setModal(true); }} className="text-blue-600 hover:text-blue-800">
+                                ✏️
+                              </button>
+                              <button onClick={() => handleDelete(item.id)} className="text
+<button onClick={() => handleDelete(item.id)} className="text-red-600 hover:text-red-800">
+                                🗑️
+                              </button>
+                            </div>
+                          </td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                  {filtered.length === 0 && (
+                    <div className="text-center py-8 text-gray-500">
+                      No hay registros
+                    </div>
+                  )}
+                </div>
+              </div>
+            </div>
+          </div>
+
+          {modal && (
+            <div className="fixed inset-0 bg-black bg-opacity-50 flex items-center justify-center p-4 z-50">
+              <div className="bg-white rounded-lg p-6 max-w-4xl w-full max-h-[90vh] overflow-y-auto">
+                <h2 className="text-xl font-bold mb-4">
+                  {editing ? 'Editar' : 'Nuevo'} {tab.slice(0, -1)}
+                </h2>
+                {tab === 'moldes' && <FormMolde onSubmit={handleSave} init={editing} />}
+                {tab === 'herramientas' && <FormHerramienta onSubmit={handleSave} init={editing} />}
+                {tab === 'insumos' && <FormInsumo onSubmit={handleSave} init={editing} />}
+                {tab === 'mantenimientos' && <FormMantenimiento onSubmit={handleSave} init={editing} />}
+              </div>
+            </div>
+          )}
+        </div>
+      );
+    };
+
+    ReactDOM.render(<App />, document.getElementById('root'));
+  </script>
+</body>
+</html>
